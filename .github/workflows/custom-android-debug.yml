@@ -1,0 +1,150 @@
+name: Custom Android APK (in-app guide)
+
+# 手动触发的定制安卓构建：不依赖上游 release tag，也不需要正式签名 secrets。
+# 产出可直接侧载安装的 debug APK（使用 CI 临时生成的调试密钥），用于真机验收。
+# 正式售卖的 release 包请另行配置自己的 ANDROID_KEY_* secrets。
+on:
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: "目标 ABI（小米平板/手机一般选 aarch64）"
+        type: choice
+        options:
+          - aarch64
+          - armv7
+          - all
+        default: aarch64
+  # 定制分支推送这些路径时自动出包（fork 首次需在 Actions 页启用工作流）。
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/custom-android-debug.yml'
+      - 'src/tauri-main.js'
+      - 'src/tauri/onboarding/**'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Android host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: temurin
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/crates/tauritavern/gen/android/**/*.gradle*
+            src-tauri/crates/tauritavern/gen/android/**/gradle-wrapper.properties
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Setup Android NDK r29
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r29
+          link-to-sdk: true
+
+      - name: Configure Android compiler environment
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          sysroot="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          {
+            echo "AR_aarch64_linux_android=$toolchain/llvm-ar"
+            echo "CC_aarch64_linux_android=$toolchain/aarch64-linux-android24-clang"
+            echo "AR_armv7_linux_androideabi=$toolchain/llvm-ar"
+            echo "CC_armv7_linux_androideabi=$toolchain/armv7a-linux-androideabi24-clang"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$sysroot"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_armv7_linux_androideabi=--sysroot=$sysroot"
+          } >> "$GITHUB_ENV"
+
+      - uses: pnpm/setup@v2
+        with:
+          runtime: node@22
+          cache: true
+          install: false
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Allow cleartext HTTP for sideloaded debug build
+        run: ./scripts/ci/configure-mobile-http.sh enable android
+
+      - name: Generate CI debug keystore and keystore.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          ks="$RUNNER_TEMP/ci-debug.jks"
+          keytool -genkeypair -v \
+            -keystore "$ks" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Custom Build,C=CN"
+          cd src-tauri/crates/tauritavern/gen/android
+          cat > keystore.properties <<EOF
+          keyAlias=androiddebugkey
+          password=android
+          storeFile=$ks
+          EOF
+          echo "Generated keystore.properties:"
+          sed 's/password=.*/password=***/' keystore.properties
+
+      - name: Build debug APK (frontend + Rust + Gradle)
+        shell: bash
+        env:
+          NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          abi="${{ inputs.abi }}"
+          if [ -z "$abi" ]; then abi="aarch64"; fi
+          target_args=""
+          if [ "$abi" = "aarch64" ]; then
+            target_args="--target aarch64"
+          elif [ "$abi" = "armv7" ]; then
+            target_args="--target armv7"
+          fi
+          # --prepare-frontend 先跑生产前端构建，再把剩余参数透传给 Tauri CLI。
+          node scripts/tauri-app.mjs --prepare-frontend \
+            android build --debug --apk --split-per-abi \
+            $target_args --verbose
+
+      - name: List produced APKs
+        shell: bash
+        run: |
+          find src-tauri/crates/tauritavern/gen/android -type f -name "*.apk" -print -exec ls -lh {} \;
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: tauritavern-custom-debug-${{ inputs.abi }}-${{ github.sha }}
+          path: |
+            src-tauri/crates/tauritavern/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 30

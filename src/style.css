@@ -68,18 +68,18 @@
 
 
     /*Default Theme, will be changed by ToolCool Color Picker*/
-    --SmartThemeBodyColor: rgb(220, 220, 210);
-    --SmartThemeEmColor: rgb(145, 145, 145);
-    --SmartThemeUnderlineColor: rgb(188, 231, 207);
-    --SmartThemeQuoteColor: rgb(225, 138, 36);
+    --SmartThemeBodyColor: rgb(240, 244, 252);
+    --SmartThemeEmColor: rgb(183, 195, 217);
+    --SmartThemeUnderlineColor: rgb(168, 133, 247);
+    --SmartThemeQuoteColor: rgb(120, 148, 255);
     /* --SmartThemeFastUIBGColor: rgba(0, 0, 0, 0.9); */
-    --SmartThemeBlurTintColor: rgba(23, 23, 23, 1);
-    --SmartThemeChatTintColor: rgba(23, 23, 23, 1);
-    --SmartThemeUserMesBlurTintColor: rgba(0, 0, 0, 0.3);
-    --SmartThemeBotMesBlurTintColor: rgba(60, 60, 60, 0.3);
+    --SmartThemeBlurTintColor: rgba(11, 15, 26, 0.90);
+    --SmartThemeChatTintColor: rgba(9, 12, 22, 0.92);
+    --SmartThemeUserMesBlurTintColor: rgba(84, 104, 210, 0.55);
+    --SmartThemeBotMesBlurTintColor: rgba(26, 32, 48, 0.85);
     --SmartThemeBlurStrength: calc(var(--blurStrength) * 1px);
-    --SmartThemeShadowColor: rgba(0, 0, 0, 0.5);
-    --SmartThemeBorderColor: rgba(0, 0, 0, 0.5);
+    --SmartThemeShadowColor: rgba(0, 0, 0, 0.85);
+    --SmartThemeBorderColor: rgba(255, 255, 255, 0.12);
     --SmartThemeCheckboxBgColorR: 220;
     --SmartThemeCheckboxBgColorG: 220;
     --SmartThemeCheckboxBgColorB: 210;
