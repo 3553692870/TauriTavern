@@ -21,6 +21,19 @@
             console.warn('Could not restore OLED background setting:', error);
         }
     </script>
+    <script>
+        // 开箱极简模式：在模块加载前恢复，避免顶栏先铺满再收起（AGPL 衍生修改）。
+        // 缺省开启；?simple=0 或本地存为 '0' 时使用完整高级界面。
+        try {
+            var ttSimpleParam = new URLSearchParams(window.location.search).get('simple');
+            var ttSimpleStored = localStorage.getItem('tt_simple_mode_v1');
+            var ttSimpleOff = ttSimpleParam === '0' ||
+                (ttSimpleParam !== '1' && ttSimpleStored === '0');
+            document.documentElement.classList.toggle('tt-simple', !ttSimpleOff);
+        } catch (error) {
+            document.documentElement.classList.add('tt-simple');
+        }
+    </script>
     <style>
         /* Put critical CSS here. The rest should go in stylesheets. */
         body {
@@ -55,6 +68,8 @@
     <link rel="stylesheet" type="text/css" href="css/macros.css">
     <link rel="stylesheet" type="text/css" href="css/tauritavern-oled-background.css">
     <link rel="stylesheet" type="text/css" href="css/tauritavern-drawer-bar.css">
+    <!-- 开箱极简模式（AGPL 衍生修改）：默认收纳低频设置，可在顶栏切回高级模式。 -->
+    <link rel="stylesheet" type="text/css" href="css/tt-simple-mode.css">
     <!-- Module scripts are loaded by init.js; avoid modulepreload on mobile WebView to prevent cached preload failures. -->
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <!-- Scripts are loaded at the end of the body to improve page load speed -->

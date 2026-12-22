@@ -1,0 +1,154 @@
+/* ==========================================================================
+   开箱极简模式（TauriTavern 二次打包 / AGPL-3.0 衍生修改）
+   --------------------------------------------------------------------------
+   默认只保留“API 连接”和“角色管理”两个顶层入口；生成参数、格式化、
+   世界书、用户设置、背景、扩展、用户人设等低频抽屉统一收纳。
+   不删除任何 DOM 与功能：用户可通过顶栏“高级设置”一键恢复完整界面。
+   ========================================================================== */
+
+/* 新内核直接按图标特征隐藏整个顶层抽屉，避免外层 .drawer 仍占位。 */
+html.tt-simple #top-settings-holder > .drawer:has(#leftNavDrawerIcon),
+html.tt-simple #top-settings-holder > .drawer:has(#WIDrawerIcon),
+html.tt-simple #top-settings-holder > .drawer:has(.fa-font),
+html.tt-simple #top-settings-holder > .drawer:has(.fa-user-cog),
+html.tt-simple #top-settings-holder > .drawer:has(.fa-panorama),
+html.tt-simple #top-settings-holder > .drawer:has(.fa-cubes),
+html.tt-simple #top-settings-holder > .drawer:has(.fa-face-smile) {
+    display: none !important;
+}
+
+/* JS 兜底标记（兼容不支持 :has() 的旧系统 WebView）。 */
+html.tt-simple #top-settings-holder > .drawer.tt-sm-hide {
+    display: none !important;
+}
+
+/* 极简状态下顶部更克制，触控目标略放大。 */
+html.tt-simple #top-settings-holder {
+    gap: 12px;
+}
+
+html.tt-simple #top-settings-holder .drawer-icon {
+    font-size: 19px;
+    opacity: .92;
+}
+
+/* 我们注入的“高级设置 / 极简模式”胶囊按钮。 */
+#tt-sm-switch .drawer-toggle,
+#tt-sm-about-entry .drawer-toggle {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.tt-sm-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    color: #eaf0ff;
+    border: 1px solid rgba(139, 150, 255, .38);
+    background: linear-gradient(135deg, rgba(110, 139, 255, .20), rgba(168, 85, 247, .20));
+    box-shadow: 0 6px 16px rgba(20, 24, 40, .35);
+    backdrop-filter: blur(14px);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.tt-sm-chip:active {
+    transform: translateY(1px);
+}
+
+.tt-sm-chip.tt-sm-chip-quiet {
+    border-color: rgba(255, 255, 255, .16);
+    background: rgba(255, 255, 255, .07);
+    box-shadow: none;
+    color: #cdd7f2;
+}
+
+/* “关于/源码”入口只在极简模式常驻，高级模式下由原生设置承载。 */
+#tt-sm-about-entry {
+    display: none;
+}
+
+html.tt-simple #tt-sm-about-entry {
+    display: flex;
+}
+
+/* 关于弹层。 */
+#tt-sm-about-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483645;
+    background: rgba(5, 8, 16, .62);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.tt-sm-about {
+    width: min(380px, 100%);
+    border-radius: 18px;
+    padding: 20px;
+    color: #eef2fc;
+    background: linear-gradient(165deg, rgba(24, 30, 48, .98), rgba(13, 17, 30, .98));
+    border: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+}
+
+.tt-sm-about h3 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.tt-sm-about p {
+    margin: 7px 0;
+    font-size: 13.5px;
+    color: #c6d0e4;
+}
+
+.tt-sm-about a {
+    color: #aebfff;
+    word-break: break-all;
+}
+
+.tt-sm-about .tt-sm-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.tt-sm-about button {
+    flex: 1;
+    border: none;
+    border-radius: 11px;
+    padding: 11px 12px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.tt-sm-btn-primary {
+    color: #fff;
+    background: linear-gradient(135deg, #6e8bff, #8b5cf6 55%, #a855f7);
+}
+
+.tt-sm-btn-ghost {
+    background: rgba(255, 255, 255, .08);
+    color: #cdd7f2;
+}
+
+@media (max-width: 640px) {
+    .tt-sm-chip {
+        padding: 9px 13px;
+        font-size: 13px;
+    }
+}

@@ -201,7 +201,7 @@ import STORY_WEAVER_CARD from './story-weaver.json';
     {
       target: '#rightNavDrawerIcon',
       title: '最后 · 选一种玩法',
-      body: '不想自己捏角色，就一键导入内置的<strong>《故事织机》</strong>：发一句话或回复数字，直接生成带分支选项的故事。想玩角色扮演，也可以打开角色列表，导入包内 <span class="tg-code">characters/</span> 的其他角色卡和 <span class="tg-code">worldbook/</span> 世界书。',
+      body: '不想自己捏角色，就一键导入内置的<strong>《故事织机》</strong>：发一句话或回复数字，就能生成带分支选项的故事。想玩别的角色，也可以打开角色列表自行挑选或导入角色卡。',
       actions: [
         {
           label: '一键导入「故事织机」',
