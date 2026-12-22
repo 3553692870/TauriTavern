@@ -139,18 +139,18 @@
       next: '下一步'
     },
     {
-      target: '#api_key_openai',
+      target: '#api_key_custom',
       title: '第 4 步 · 粘贴你自己的 API Key',
-      body: '把在模型平台申请到的 Key 粘贴到这里。<strong>Key 只保存在你本机，不会被打包方收集或代填。</strong>没有 Key 时，可先跳过，稍后在同一面板填写。',
+      body: '确认上方来源是 <strong>Custom (OpenAI-compatible)</strong>，在这个 Key 输入框粘贴你在模型平台申请的密钥。<strong>Key 只保存在你本机，不会被打包方收集或代填。</strong>没有 Key 时可先跳过，稍后在同一面板填写。',
       next: '下一步'
     },
     {
-      target: '#model_openai_select',
-      title: '第 5 步 · 选择模型',
-      body: '千问角色扮演推荐 <strong>' + QWEN_MODEL + '</strong>。若下拉里没有，可直接在模型框输入该名称；DeepSeek / GLM 请改用对应模型名。',
+      target: '#custom_model_id',
+      title: '第 5 步 · 填写模型 ID',
+      body: '在“Enter a Model ID”输入框填写模型名，千问角色扮演推荐 <strong>' + QWEN_MODEL + '</strong>；也可从下方可用模型下拉选择。DeepSeek / GLM 请改用对应模型名。',
       action: {
-        label: '尝试填入千问模型名',
-        run: function () { setControlValue($('#model_openai_select'), QWEN_MODEL); }
+        label: '填入千问模型名',
+        run: function () { setControlValue($('#custom_model_id'), QWEN_MODEL); }
       },
       next: '下一步'
     },
@@ -314,6 +314,16 @@
           if (n) n.removeAttribute('data-ttg-tried');
         });
       });
+
+      // 进入 Custom 表单相关步骤时，若用户漏切来源则自动切到 Custom，
+      // 否则 Base URL / Key / 模型字段处于隐藏状态，高亮会落空。
+      var customFields = ['#custom_api_url_text', '#api_key_custom', '#custom_model_id', '#model_custom_select'];
+      if (step.target && customFields.indexOf(step.target) !== -1) {
+        var sourceSel = $('#chat_completion_source');
+        if (sourceSel && sourceSel.value !== 'custom') {
+          setControlValue(sourceSel, 'custom');
+        }
+      }
 
       this.reposition();
       // 抽屉 / 动画可能延迟，稍后再定位一次。
