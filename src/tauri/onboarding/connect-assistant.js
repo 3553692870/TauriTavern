@@ -150,7 +150,13 @@
             btn.classList.toggle('on', btn.getAttribute('data-p') === current);
         });
         var urlText = $('.tt-ca-url', mask);
-        if (urlText) urlText.textContent = '若没有自动打开，复制此地址到浏览器：' + c.keyUrl;
+        if (urlText) {
+            urlText.innerHTML =
+                '<span class="tt-ca-url-tip">没有自动打开？点链接直达，或复制到浏览器：</span>' +
+                '<span class="tt-ca-url-link"></span>';
+            var link = $('.tt-ca-url-link', urlText);
+            if (link) link.textContent = c.keyUrl;
+        }
         var keyInput = $('#tt-ca-key', mask);
         if (keyInput) keyInput.placeholder = c.placeholder;
         var baseInput = $('[data-base]', mask);
@@ -210,7 +216,7 @@
                 '<button type="button" class="tt-ca-primary" data-connect>一键填入并连接</button>' +
                 '<button type="button" class="tt-ca-later" data-close>先看看，稍后自己设置</button>' +
                 '<p class="tt-ca-msg" data-msg></p>' +
-                '<p class="tt-ca-foot">没有 Key 或不想充值？可先点“稍后自己设置”浏览界面；注册、实名、充值与 Key 保管均由你本人完成。</p>' +
+                '<p class="tt-ca-foot">没有 Key 也可先浏览界面；注册、实名、充值与 Key 保管均由你本人完成。</p>' +
             '</div>';
 
         document.body.appendChild(mask);
@@ -238,6 +244,14 @@
         $('[data-helpurl]', mask).addEventListener('click', function () {
             openExternal(cfg().helpUrl);
         });
+
+        var urlBox = $('.tt-ca-url', mask);
+        if (urlBox) {
+            urlBox.addEventListener('click', function () {
+                openExternal(cfg().keyUrl);
+                setMessage('已尝试打开官方 Key 页，网址也已复制。', true);
+            });
+        }
 
         $('[data-connect]', mask).addEventListener('click', onConnect);
 
@@ -337,7 +351,7 @@
         wrap.id = ENTRY_ID;
         wrap.innerHTML =
             '<div class="drawer-toggle drawer-header" role="button" tabindex="0" ' +
-            'aria-label="打开一键连接助手"><span class="tt-ca-chip">一键连接</span></div>';
+            'aria-label="打开一键连接助手"><span class="tt-sm-chip tt-ca-chip">一键连接</span></div>';
         var toggle = $('.drawer-toggle', wrap);
         if (toggle) {
             toggle.addEventListener('click', function (e) {
