@@ -22,7 +22,10 @@
  * multipart 文件字段为 avatar（见 character-import-route.js）。
  */
 
-import STORY_WEAVER_CARD from './story-weaver.json';
+// 不能直接 `import ... from './story-weaver.json'`：Tauri 安卓 WebView 对模块
+// 脚本强制 MIME 校验，application/json 会被拒绝并拖垮整个 tauri-main 入口。
+// 改用由 JSON 包装生成的 ESM 数据模块（AGPL-3.0 衍生修改，源码一并公开）。
+import STORY_WEAVER_CARD from './story-weaver-card.js';
 
 (function () {
   'use strict';
