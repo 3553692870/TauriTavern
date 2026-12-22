@@ -17,7 +17,12 @@
  *   #model_openai_select       模型选择
  *   #api_button_openai         连接按钮
  *   #rightNavDrawerIcon        角色管理入口
+ *
+ * 故事卡通过 TauriTavern 兼容接口 POST /api/characters/import 一键导入，
+ * multipart 文件字段为 avatar（见 character-import-route.js）。
  */
+
+import STORY_WEAVER_CARD from './story-weaver.json';
 
 (function () {
   'use strict';
@@ -89,6 +94,35 @@
       } catch (e) {}
     }, 250);
     return true;
+  }
+
+  var STORY_IMPORT_KEY = 'tt_story_weaver_imported_v1';
+
+  function storyImported() {
+    try { return window.localStorage.getItem(STORY_IMPORT_KEY) === '1'; } catch (e) { return false; }
+  }
+  function markStoryImported() {
+    try { window.localStorage.setItem(STORY_IMPORT_KEY, '1'); } catch (e) {}
+  }
+
+  // 走 TauriTavern 兼容的角色导入路由；字段名必须是 avatar，文件类型 json。
+  // 任何失败都向上抛，由按钮层降级为“手动导入”提示，绝不阻塞引导。
+  function importStoryWeaver() {
+    if (storyImported()) return Promise.resolve({ reused: true });
+    var blob = new Blob([JSON.stringify(STORY_WEAVER_CARD)], { type: 'application/json' });
+    var form = new FormData();
+    form.append('avatar', blob, 'story-weaver.json');
+    form.append('file_type', 'json');
+    return fetch('/api/characters/import', {
+      method: 'POST',
+      body: form,
+      credentials: 'same-origin',
+      cache: 'no-store'
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      markStoryImported();
+      return resp.json().catch(function () { return null; });
+    });
   }
 
   /**
@@ -166,8 +200,27 @@
     },
     {
       target: '#rightNavDrawerIcon',
-      title: '最后 · 导入角色卡',
-      body: '连接成功后，点右上角<strong>人像/角色管理</strong>图标，导入包内 <span class="tg-code">characters/</span> 的角色卡和 <span class="tg-code">worldbook/</span> 世界书，选一张卡即可开聊。主题可在用户设置 → UI Theme 中导入。',
+      title: '最后 · 选一种玩法',
+      body: '不想自己捏角色，就一键导入内置的<strong>《故事织机》</strong>：发一句话或回复数字，直接生成带分支选项的故事。想玩角色扮演，也可以打开角色列表，导入包内 <span class="tg-code">characters/</span> 的其他角色卡和 <span class="tg-code">worldbook/</span> 世界书。',
+      actions: [
+        {
+          label: '一键导入「故事织机」',
+          primary: true,
+          loadingLabel: '正在导入…',
+          doneLabel: '已导入 ✓ 在角色列表点选它',
+          errorLabel: '自动导入没成功，可手动导入 characters 里的故事卡',
+          run: function () {
+            return importStoryWeaver().then(function () {
+              // 稍等导入落盘与列表失效刷新，再打开右侧角色面板。
+              setTimeout(function () { clickEl($('#rightNavDrawerIcon')); }, 700);
+            });
+          }
+        },
+        {
+          label: '只打开角色管理',
+          run: function () { clickEl($('#rightNavDrawerIcon')); }
+        }
+      ],
       next: '完成，开始玩'
     }
   ];
@@ -201,6 +254,9 @@
         'border:1px solid rgba(110,139,255,.45);background:rgba(110,139,255,.14);color:#dbe6ff;' +
         'font-size:13.5px;font-weight:600;}' +
         '.ttg-action:active{transform:translateY(1px);}' +
+        '.ttg-action-primary{border-color:rgba(139,92,246,.75);color:#fff;' +
+        'background:linear-gradient(135deg,rgba(110,139,255,.34),rgba(168,85,247,.34));' +
+        'box-shadow:0 8px 20px rgba(110,139,255,.22);}' +
         '.ttg-row{display:flex;align-items:center;gap:10px;}' +
         '.ttg-dots{flex:1;display:flex;gap:5px;flex-wrap:wrap;}' +
         '.ttg-dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);}' +
@@ -277,10 +333,11 @@
         dots += '<span class="ttg-dot' + (i === this.idx ? ' on' : '') + '"></span>';
       }
 
-      var actionHtml = '';
-      if (step.action) {
-        actionHtml = '<button class="ttg-action" data-act="1">' + step.action.label + '</button>';
-      }
+      var actions = step.actions || (step.action ? [step.action] : []);
+      var actionHtml = actions.map(function (act, i) {
+        var cls = 'ttg-action' + (act.primary ? ' ttg-action-primary' : '');
+        return '<button class="' + cls + '" data-act="' + i + '">' + act.label + '</button>';
+      }).join('');
 
       this.bubble.innerHTML =
         '<div class="ttg-eyebrow">酒馆新手引导 · ' + (this.idx + 1) + ' / ' + total + '</div>' +
@@ -298,13 +355,34 @@
       this.bubble.querySelector('[data-skip]').addEventListener('click', function () { self.finish(); });
       var prevBtn = this.bubble.querySelector('[data-prev]');
       if (prevBtn) prevBtn.addEventListener('click', function () { self.prev(); });
-      var actBtn = this.bubble.querySelector('[data-act]');
-      if (actBtn && step.action) {
-        actBtn.addEventListener('click', function () {
-          try { step.action.run(); } catch (e) {}
-          setTimeout(self.reposition.bind(self), 450);
+      var actBtns = this.bubble.querySelectorAll('[data-act]');
+      Array.prototype.forEach.call(actBtns, function (btn) {
+        btn.addEventListener('click', function () {
+          if (btn.dataset.busy === '1') return;
+          var idx = Number(btn.getAttribute('data-act')) || 0;
+          var act = actions[idx];
+          if (!act || typeof act.run !== 'function') return;
+          var original = btn.textContent;
+          var ret;
+          btn.dataset.busy = '1';
+          btn.disabled = true;
+          if (act.loadingLabel) btn.textContent = act.loadingLabel;
+          try {
+            ret = act.run();
+          } catch (e) {
+            ret = Promise.reject(e);
+          }
+          Promise.resolve(ret).then(function () {
+            btn.textContent = act.doneLabel || '完成 ✓';
+            setTimeout(self.reposition.bind(self), 500);
+          }).catch(function () {
+            btn.disabled = false;
+            btn.dataset.busy = '0';
+            btn.textContent = act.errorLabel || '自动操作没成功，可按提示手动完成';
+            setTimeout(function () { btn.textContent = original; }, 2600);
+          });
         });
-      }
+      });
 
       // 清除上一步的“已尝试自动展开”标记，允许本步再试。
       STEPS.forEach(function (s) {
