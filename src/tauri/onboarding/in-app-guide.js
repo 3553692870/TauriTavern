@@ -490,21 +490,12 @@ import STORY_WEAVER_CARD from './story-weaver-card.js';
   function boot() {
     try {
       window.TTInAppGuide = Guide;
-      var force = param('guide');
-      if (force === '0') return;
-      if (force === '1') { setTimeout(function () { Guide.start(); }, 1200); return; }
-      if (isDone()) return;
-
-      // 等主界面顶部入口渲染；最多等约 15 秒，避免异常环境空转。
-      var tries = 0;
-      var timer = setInterval(function () {
-        tries++;
-        var ready = $('#API-status-top') || $('#chat_completion_source');
-        if (ready || tries > 30) {
-          clearInterval(timer);
-          if (ready) setTimeout(function () { Guide.start(); }, 900);
-        }
-      }, 500);
+      // 自动分步高亮引导已由“一键连接”单页卡片（connect-assistant.js）取代，
+      // 避免两套遮罩叠加以及脆弱的元素定位导致首启无反应。
+      // 仅保留 ?guide=1 手动调试与 window.TTInAppGuide 编程入口。
+      if (param('guide') === '1') {
+        setTimeout(function () { Guide.start(); }, 1200);
+      }
     } catch (e) {}
   }
 

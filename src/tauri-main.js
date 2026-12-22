@@ -3,6 +3,8 @@ import { bootstrapTauriMain } from './tauri/main/bootstrap.js';
 import './tauri/onboarding/in-app-guide.js';
 // 开箱极简模式：默认收纳复杂设置，提供“高级设置”开关与开源入口。
 import './tauri/onboarding/simple-mode.js';
+// 开箱一键连接助手：选服务商、直达 Key 申请、自动填 BaseURL/模型并连接。
+import './tauri/onboarding/connect-assistant.js';
 
 bootstrapTauriMain();
 
