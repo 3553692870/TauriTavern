@@ -312,11 +312,29 @@
     min-height: 18px;
     margin: 8px 0 0;
     font-size: 12.5px;
-    line-height: 1.5;
+    line-height: 1.55;
     color: #ffd27a;
     text-align: center;
 }
+.tt-ca-msg:empty { display: none; }
 .tt-ca-msg.ok { color: #7fe0b0; }
+.tt-ca-msg.err,
+.tt-ca-msg.warn {
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 11px;
+    margin-top: 12px;
+}
+.tt-ca-msg.err {
+    color: #ffc0c0;
+    background: rgba(255, 99, 99, .10);
+    border: 1px solid rgba(255, 99, 99, .24);
+}
+.tt-ca-msg.warn {
+    color: #ffdd96;
+    background: rgba(255, 196, 87, .08);
+    border: 1px solid rgba(255, 196, 87, .20);
+}
 
 .tt-ca-foot {
     margin: 8px 0 0;

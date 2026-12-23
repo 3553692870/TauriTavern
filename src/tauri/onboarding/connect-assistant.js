@@ -41,6 +41,7 @@
 
     var current = 'qwen';
     var mask = null;
+    var busy = false;
 
     function storage() {
         try { return window.localStorage; } catch (e) { return null; }
@@ -136,11 +137,15 @@
 
     function cfg() { return PROVIDERS[current]; }
 
-    function setMessage(text, ok) {
+    function setMessage(text, type) {
         var msg = mask && $('.tt-ca-msg', mask);
         if (!msg) return;
         msg.textContent = text || '';
-        msg.className = 'tt-ca-msg' + (ok ? ' ok' : '');
+        var cls = 'tt-ca-msg';
+        if (type === true || type === 'ok') cls += ' ok';
+        else if (type === 'err') cls += ' err';
+        else if (type === 'warn') cls += ' warn';
+        msg.className = cls;
     }
 
     function syncProvider() {
@@ -293,29 +298,234 @@
         if (!clicked) throw new Error('连接按钮未找到');
     }
 
+    function collapseApiDrawer() {
+        // 连接成功后把 API 设置抽屉收起来，回到聊天主界面；判断依据是 ST 标准
+        // 的 closedDrawer 类，避免在已收起时反向点开。
+        try {
+            var block = $('#rm_api_block');
+            if (block && !block.classList.contains('closedDrawer')) {
+                clickSelector('#API-status-top');
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    function connectionTimeoutMs() {
+        try {
+            var v = new URLSearchParams(window.location.search).get('catimeout');
+            if (v) {
+                var n = parseInt(v, 10);
+                if (n >= 1000 && n <= 60000) return n;
+            }
+        } catch (e) { /* ignore */ }
+        return 15000;
+    }
+
+    // 把 HTTP 状态 / 平台错误文案映射成小白能看懂的一句话建议。
+    function classifyConnectionError(httpStatus, rawMessage) {
+        var m = String(rawMessage == null ? '' : rawMessage);
+        if (httpStatus === 401 || httpStatus === 403 ||
+            /invalid[ _-]?api[ _-]?key|invalid token|unauthorized|authentication failed|permission denied|access denied|鉴权失败|认证失败|api[ _-]?key[^。]*(无效|错误|不正确|失效)|密钥[^。]*(无效|错误|不正确|失效)/i.test(m)) {
+            return { kind: 'auth', text: 'Key 无效、过期或没有权限。请确认复制完整、没有多余空格；必要时到官方页重新生成一个 Key 再试。' };
+        }
+        if (/enter an api key|请输入[^。]*key|missing api key|api key[^。]*(为空|未填|缺失)/i.test(m)) {
+            return { kind: 'missing', text: '没有读到 Key。请先粘贴你在官方平台创建的 Key，再点连接。' };
+        }
+        if (httpStatus === 402 || /insufficient|balance|out of credit|quota|billing|arrears|余额|欠费|额度|充值|付费/i.test(m)) {
+            return { kind: 'billing', text: '平台提示余额或额度不足。请先在官方平台充值，或确认免费额度已到账，再点重试。' };
+        }
+        if (httpStatus === 429 || /rate limit|too many requests|限流|请求过于频繁|稍后再试/i.test(m)) {
+            return { kind: 'rate', text: '请求太频繁或触发了限流，请稍等一会儿再点重试。' };
+        }
+        if (httpStatus === 404 || /not found|model[^。]*(not exist|不存在|找不到)|invalid model|模型[^。]*(不存在|找不到|错误)/i.test(m)) {
+            return { kind: 'model', text: '接口地址或模型名可能不匹配。可展开“高级”核对 Base URL / 模型 ID，或稍后重试（平台可能已更新模型名）。' };
+        }
+        if (/failed to fetch|networkerror|load failed|network request|cors|timeout|timed out|网络异常|连接超时|无法连接|跨域/i.test(m)) {
+            return { kind: 'network', text: '连不上平台：可能是网络波动、接口地址有误或跨域限制。请检查网络后重试；国内网络优先选通义千问。' };
+        }
+        if (httpStatus >= 500) {
+            return { kind: 'server', text: '平台服务器暂时异常（HTTP ' + httpStatus + '），可稍等片刻再重试。' };
+        }
+        return {
+            kind: 'unknown',
+            text: '暂时没能确认连接结果' + (httpStatus ? '（HTTP ' + httpStatus + '）' : '') + '。' +
+                (m ? m.replace(/\s+/g, ' ').slice(0, 120) : '')
+        };
+    }
+
+    // 观察一次连接的真实结果。custom 源在 ST 前端默认 bypass 状态校验、失败也
+    // 不弹 toast，因此这里直接读取它发出的 status 请求响应，并辅以模型下拉填充
+    // 与原生 toastr 错误；任何一路明确即结束，超时则降级为“可进聊天试一句”。
+    function watchConnection(timeoutMs) {
+        var settled = false;
+        var timer = null;
+        var observer = null;
+        var fetchHooked = false;
+        var toastHooked = false;
+        var origFetch = window.fetch;
+        var origToastError = null;
+        var resolveRef;
+        var promise = new Promise(function (res) { resolveRef = res; });
+
+        function cleanup() {
+            if (timer) { clearTimeout(timer); timer = null; }
+            if (observer) { try { observer.disconnect(); } catch (e) {} observer = null; }
+            if (fetchHooked) { try { window.fetch = origFetch; } catch (e) {} fetchHooked = false; }
+            if (toastHooked && window.toastr) {
+                try { window.toastr.error = origToastError; } catch (e) {}
+                toastHooked = false;
+            }
+        }
+
+        function finish(result) {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            resolveRef(result);
+        }
+
+        if (typeof origFetch === 'function') {
+            var hookedFetch = function (input) {
+                var url = '';
+                try { url = typeof input === 'string' ? input : ((input && input.url) || ''); } catch (e) {}
+                var p = origFetch.apply(this, arguments);
+
+                if (url.indexOf('/api/backends/chat-completions/status') !== -1) {
+                    p.then(function (resp) {
+                        var status = resp.status || 0;
+                        if (!resp.ok) {
+                            resp.clone().text().then(function (txt) {
+                                if (status === 404 || status === 501 || /<!doctype|<html/i.test(txt || '')) {
+                                    finish({ state: 'uncertain', reason: 'no-validator' });
+                                    return;
+                                }
+                                var msg = txt || '';
+                                try {
+                                    var j = JSON.parse(txt);
+                                    msg = j.message || (typeof j.error === 'string' ? j.error : '') || msg;
+                                } catch (e) { /* 非 JSON 错误页，保留原文 */ }
+                                finish({ state: 'error', info: classifyConnectionError(status, msg) });
+                            }).catch(function () {
+                                finish({ state: 'error', info: classifyConnectionError(status, '') });
+                            });
+                        } else {
+                            resp.clone().json().then(function (j) {
+                                if (!j || j.cancelled) return; // 被更新的请求取消，等最终响应或超时
+                                if (j.error) {
+                                    finish({
+                                        state: 'error',
+                                        info: classifyConnectionError(
+                                            status,
+                                            j.message || (typeof j.error === 'string' ? j.error : '')
+                                        )
+                                    });
+                                } else if (Array.isArray(j.data) && j.data.length) {
+                                    finish({ state: 'success', count: j.data.length });
+                                } else if (j.bypass) {
+                                    // 后端未实际校验：继续等模型下拉或超时，不提前报成功。
+                                } else if (Array.isArray(j.data) && j.data.length === 0) {
+                                    // 空模型列表不一定是 Key 错，交给超时/手动发消息验证。
+                                } else {
+                                    finish({ state: 'success' });
+                                }
+                            }).catch(function () {
+                                finish({ state: 'uncertain', reason: 'bad-json' });
+                            });
+                        }
+                    }).catch(function (e) {
+                        if (e && e.name === 'AbortError') return;
+                        finish({ state: 'error', info: classifyConnectionError(0, e && e.message) });
+                    });
+                }
+                return p;
+            };
+            try { window.fetch = hookedFetch; fetchHooked = true; } catch (e) {}
+        }
+
+        try {
+            if (window.toastr && typeof window.toastr.error === 'function') {
+                origToastError = window.toastr.error;
+                window.toastr.error = function (msg) {
+                    try {
+                        var text = String(msg || '');
+                        if (/key|api|connect|connection|unauthor|forbidden|balance|quota|model|网络|连接|密钥|鉴权|余额|额度|模型/i.test(text)) {
+                            finish({ state: 'error', info: classifyConnectionError(0, text) });
+                        }
+                    } catch (e) { /* ignore */ }
+                    return origToastError.apply(this, arguments);
+                };
+                toastHooked = true;
+            }
+        } catch (e) { /* ignore */ }
+
+        try {
+            var sel = $('#model_custom_select');
+            if (sel) {
+                var countOpts = function () {
+                    return $all('option', sel).filter(function (o) {
+                        return !!(o.value && o.value.trim());
+                    }).length;
+                };
+                var initial = countOpts();
+                observer = new MutationObserver(function () {
+                    if (countOpts() > initial) finish({ state: 'success', models: countOpts() });
+                });
+                observer.observe(sel, { childList: true, subtree: true });
+            }
+        } catch (e) { /* ignore */ }
+
+        timer = setTimeout(function () { finish({ state: 'uncertain', reason: 'timeout' }); }, timeoutMs);
+
+        return {
+            promise: promise,
+            cancel: function () { if (!settled) { settled = true; cleanup(); } }
+        };
+    }
+
     async function onConnect() {
+        if (busy) return;
         var keyInput = $('#tt-ca-key', mask);
         var key = keyInput ? keyInput.value.trim() : '';
         var btn = $('[data-connect]', mask);
 
         if (!key) {
-            setMessage('请先粘贴你在官方平台创建的 API Key。');
+            setMessage('请先粘贴你在官方平台创建的 API Key。', 'err');
             if (keyInput) keyInput.focus();
             return;
         }
 
-        if (btn) { btn.disabled = true; btn.textContent = '正在自动填写并连接…'; }
-        setMessage('');
+        busy = true;
+        if (btn) { btn.disabled = true; btn.textContent = '正在连接并验证…'; }
+        setMessage('正在自动填写，并请平台验证 Key，通常只需几秒…', 'warn');
 
+        var watcher = watchConnection(connectionTimeoutMs());
         try {
             await applyAndConnect(cfg(), key);
-            markSeen();
-            // 稍等片刻让原生连接面板接管反馈，再收起卡片，避免遮挡报错。
-            await wait(700);
-            close(false);
         } catch (e) {
-            if (btn) { btn.disabled = false; btn.textContent = '一键填入并连接'; }
-            setMessage('自动填写没成功（界面可能还在加载）。请稍等几秒重试，或展开高级区手动填写。');
+            watcher.cancel();
+            busy = false;
+            if (btn) { btn.disabled = false; btn.textContent = '重新检测并连接'; }
+            setMessage('自动填写没成功（界面可能还在加载）。请稍等几秒重试，或展开高级区手动填写。', 'err');
+            return;
+        }
+
+        var result = await watcher.promise;
+        busy = false;
+
+        if (result.state === 'success') {
+            var n = result.count || result.models;
+            setMessage(n ? ('连接成功，已获取 ' + n + ' 个模型，正在进入…') : '连接成功，正在进入…', 'ok');
+            markSeen();
+            collapseApiDrawer();
+            await wait(1100);
+            close(false);
+            return;
+        }
+
+        if (btn) { btn.disabled = false; btn.textContent = '重新检测并连接'; }
+        if (result.state === 'error' && result.info) {
+            setMessage(result.info.text, 'err');
+        } else {
+            setMessage('Key 已填好。部分平台要发出第一条消息才会真正校验——可点“先看看”进入聊天试一句；若报错，再回到这里重试或检查 Key 与余额。', 'warn');
         }
     }
 
